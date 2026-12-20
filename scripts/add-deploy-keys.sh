@@ -2,9 +2,11 @@
 set -euo pipefail
 
 readonly ORG="lis-grasping"
-readonly KEY_REPO="$ORG/graspkit"
-readonly KEY_TITLE="CI of the repositories that install graspkit"
-readonly SECRET_NAME="GRASPKIT_DEPLOY_KEY"
+# The private repositories that other repositories install, each with its own key
+readonly PACKAGES=(
+  graspkit
+  graspsim
+)
 readonly REPOS=(
   graspdata
   graspsim
@@ -19,20 +21,32 @@ readonly REPOS=(
 
 key_dir="$(mktemp -d)"
 trap 'rm -rf "$key_dir"' EXIT
-key_file="$key_dir/graspkit_deploy_key"
 
 gh api --method PATCH "orgs/$ORG" -F deploy_keys_enabled_for_repositories=true --silent
 
-ssh-keygen -q -t ed25519 -N "" -C "$KEY_TITLE" -f "$key_file"
-old_key_ids="$(gh repo deploy-key list -R "$KEY_REPO" --json id,title \
-  -q ".[] | select(.title == \"$KEY_TITLE\") | .id")"
-for key_id in $old_key_ids; do
-  gh repo deploy-key delete "$key_id" -R "$KEY_REPO"
-done
-gh repo deploy-key add "$key_file.pub" -R "$KEY_REPO" --title "$KEY_TITLE"
+for package in "${PACKAGES[@]}"; do
+  key_repo="$ORG/$package"
+  key_title="CI of the repositories that install $package"
+  secret_name="${package^^}_DEPLOY_KEY"
+  key_file="$key_dir/${package}_deploy_key"
 
-for repo in "${REPOS[@]}"; do
-  gh secret set "$SECRET_NAME" -R "$ORG/$repo" < "$key_file"
+  ssh-keygen -q -t ed25519 -N "" -C "$key_title" -f "$key_file"
+  old_key_ids="$(gh repo deploy-key list -R "$key_repo" --json id,title \
+    -q ".[] | select(.title == \"$key_title\") | .id")"
+  for key_id in $old_key_ids; do
+    gh repo deploy-key delete "$key_id" -R "$key_repo"
+  done
+  gh repo deploy-key add "$key_file.pub" -R "$key_repo" --title "$key_title"
+
+  for repo in "${REPOS[@]}"; do
+    # A repository reads itself with the token of its own run
+    if [[ "$repo" == "$package" ]]; then
+      continue
+    fi
+    gh secret set "$secret_name" -R "$ORG/$repo" < "$key_file"
+  done
+
+  gh repo deploy-key list -R "$key_repo"
 done
 
 for repo in "${REPOS[@]}"; do
@@ -42,5 +56,3 @@ for repo in "${REPOS[@]}"; do
     gh run rerun "$run" --failed -R "$ORG/$repo"
   done
 done
-
-gh repo deploy-key list -R "$KEY_REPO"
