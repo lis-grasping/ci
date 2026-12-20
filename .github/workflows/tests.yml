@@ -27,6 +27,9 @@ on:
       GRASPKIT_DEPLOY_KEY:
         description: The private half of a read-only deploy key of graspkit, while graspkit is private.
         required: false
+      GRASPSIM_DEPLOY_KEY:
+        description: The private half of a read-only deploy key of graspsim, while graspsim is private.
+        required: false
 
 permissions:
   contents: read
@@ -50,24 +53,30 @@ jobs:
           read -ra packages <<< "$PACKAGES"
           sudo apt-get update
           sudo apt-get install -y "${packages[@]}"
-      - name: Read graspkit while it is private
+      - name: Read graspkit and graspsim while they are private
         env:
           GRASPKIT_DEPLOY_KEY: ${{ secrets.GRASPKIT_DEPLOY_KEY }}
+          GRASPSIM_DEPLOY_KEY: ${{ secrets.GRASPSIM_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -z "$GRASPKIT_DEPLOY_KEY" ]]; then
-            echo "No GRASPKIT_DEPLOY_KEY: graspkit is installed as a public repository."
-            exit 0
-          fi
-          key_file="$HOME/.ssh/graspkit_deploy_key"
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$GRASPKIT_DEPLOY_KEY" > "$key_file"
-          chmod 600 "$key_file"
           # GitHub's API publishes its host keys, so none is trusted on first use
           gh api meta --jq '.ssh_keys[] | "github.com " + .' >> "$HOME/.ssh/known_hosts"
-          git config --global url."ssh://git@github.com/lis-grasping/graspkit".insteadOf \
-            "https://github.com/lis-grasping/graspkit"
-          git config --global core.sshCommand "ssh -i $key_file -o IdentitiesOnly=yes"
+          # A deploy key opens one repository, so each gets a host alias with its key
+          for repo in graspkit graspsim; do
+            variable="${repo^^}_DEPLOY_KEY"
+            if [[ -z "${!variable}" ]]; then
+              echo "No $variable: $repo is installed as a public repository."
+              continue
+            fi
+            key_file="$HOME/.ssh/${repo}_deploy_key"
+            printf '%s\n' "${!variable}" > "$key_file"
+            chmod 600 "$key_file"
+            printf 'Host github.com-%s\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n' \
+              "$repo" "$key_file" >> "$HOME/.ssh/config"
+            git config --global url."ssh://git@github.com-$repo/lis-grasping/$repo".insteadOf \
+              "https://github.com/lis-grasping/$repo"
+          done
       - name: Test
         env:
           PYTHON: ${{ matrix.python }}
@@ -88,24 +97,30 @@ jobs:
           read -ra packages <<< "$PACKAGES"
           sudo apt-get update
           sudo apt-get install -y "${packages[@]}"
-      - name: Read graspkit while it is private
+      - name: Read graspkit and graspsim while they are private
         env:
           GRASPKIT_DEPLOY_KEY: ${{ secrets.GRASPKIT_DEPLOY_KEY }}
+          GRASPSIM_DEPLOY_KEY: ${{ secrets.GRASPSIM_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -z "$GRASPKIT_DEPLOY_KEY" ]]; then
-            echo "No GRASPKIT_DEPLOY_KEY: graspkit is installed as a public repository."
-            exit 0
-          fi
-          key_file="$HOME/.ssh/graspkit_deploy_key"
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$GRASPKIT_DEPLOY_KEY" > "$key_file"
-          chmod 600 "$key_file"
           # GitHub's API publishes its host keys, so none is trusted on first use
           gh api meta --jq '.ssh_keys[] | "github.com " + .' >> "$HOME/.ssh/known_hosts"
-          git config --global url."ssh://git@github.com/lis-grasping/graspkit".insteadOf \
-            "https://github.com/lis-grasping/graspkit"
-          git config --global core.sshCommand "ssh -i $key_file -o IdentitiesOnly=yes"
+          # A deploy key opens one repository, so each gets a host alias with its key
+          for repo in graspkit graspsim; do
+            variable="${repo^^}_DEPLOY_KEY"
+            if [[ -z "${!variable}" ]]; then
+              echo "No $variable: $repo is installed as a public repository."
+              continue
+            fi
+            key_file="$HOME/.ssh/${repo}_deploy_key"
+            printf '%s\n' "${!variable}" > "$key_file"
+            chmod 600 "$key_file"
+            printf 'Host github.com-%s\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n' \
+              "$repo" "$key_file" >> "$HOME/.ssh/config"
+            git config --global url."ssh://git@github.com-$repo/lis-grasping/$repo".insteadOf \
+              "https://github.com/lis-grasping/$repo"
+          done
       - name: Test
         env:
           PYTHON: ${{ inputs.lowest-python }}

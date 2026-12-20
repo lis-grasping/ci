@@ -63,10 +63,13 @@ release from the version's section of `CHANGELOG.md`.
 | `release-check.yml` | `version-source`: `uv` (the project's version) or `changelog` |
 | `release.yml` | `tag`, `title`, `notes` |
 
-While graspkit is private, `lint.yml` and `tests.yml` read it with the secret
-`GRASPKIT_DEPLOY_KEY`, the private half of a read-only deploy key of graspkit, which
-graspkit's `scripts/add-deploy-keys.sh` sets. Without it they install graspkit as a
-public repository.
+While graspkit and graspsim are private, `lint.yml` and `tests.yml` read them with the
+secrets `GRASPKIT_DEPLOY_KEY` and `GRASPSIM_DEPLOY_KEY`, the private halves of a
+read-only deploy key of each. Without a secret they install that repository as a
+public one. `scripts/add-deploy-keys.sh` creates both keys, replacing the old ones,
+and sets the secrets in every repository of its list, so that a repository can add
+either dependency without a change here. It needs `gh` logged in as an owner of the
+organization.
 
 ## Release
 
